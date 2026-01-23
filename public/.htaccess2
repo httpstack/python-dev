@@ -1,0 +1,25 @@
+RewriteEngine On
+RewriteBase /cgi-bin/public/
+
+# Don't rewrite actual files or directories
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.py [L,QSA]
+
+# Prevent viewing of .py files directly
+<FilesMatch "\.py$">
+    SetHandler cgi-script
+</FilesMatch>
+
+# Security - prevent access to config files
+
+
+# Prevent directory listing
+Options -Indexes
+
+# Set PYTHONPATH
+SetEnv PYTHONPATH /usr/lib/cgi-bin
+
+# Error handling
+ErrorDocument 404 index.py
+ErrorDocument 500 index.py

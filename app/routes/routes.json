@@ -1,0 +1,34 @@
+{
+  "routes": [
+    {
+      "uri": "/home",
+      "method": "GET",
+      "handler": ["Home", "index"],
+      "middleware": ["ViewInit"]
+    },
+    {
+      "uri": "/",
+      "method": "GET",
+      "handler": ["Home", "index"],
+      "middleware": ["ViewInit"]
+    },
+    {
+      "uri": "/about",
+      "method": "GET",
+      "handler": "AboutController@index",
+      "middleware": ["ViewInit"]
+    },
+    {
+      "uri": "/contact",
+      "method": "GET",
+      "handler": "ContactController@index",
+      "middleware": ["ViewInit"]
+    },
+    {
+      "uri": "/users/:userID",
+      "method": "GET",
+      "handler": "UsersController@show",
+      "middleware": ["ViewInit"]
+    }
+  ]
+}

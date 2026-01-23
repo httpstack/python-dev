@@ -1,0 +1,275 @@
+from __future__ import annotations
+import json
+import os
+from pathlib import Path
+from typing import Dict, List, Optional, Union
+
+"""
+File and Directory Management Module
+
+Author: Christopher J. McIntosh
+Date-Modified: 2024-06-10
+
+
+Description:
+This module provides the FileLoader class for managing file and directory operations,
+including mapping directories, resolving files, loading content, and handling JSON files.
+"""
+
+class AppException(Exception):
+    pass
+
+
+class FileLoader:
+    def __init__(self, directories: Optional[Union[List[str], List[Path], Dict[str, str], Dict[str, Path]]] = None) -> None:
+        self._mapped_directories: Dict[str, Path] = {}
+        self._default_extension: str = "php"
+        self._default_html_extension: str = "html"
+        self._file_cache: Dict[str, str] = {}
+        
+        # Initialize with directories if provided
+        if directories:
+            self._init_directories(directories)
+    
+    def _init_directories(self, directories: Union[List[str], List[Path], Dict[str, str], Dict[str, Path]]) -> None:
+        """Initialize directories from various input formats"""
+        if isinstance(directories, dict):
+            # Format: {"name": "path", "views": "/app/views"}
+            for name, path in directories.items():
+                self.map_directory(name, path)
+        elif isinstance(directories, list):
+            # Format: ["/app/views", "/app/public"] or list of Path objects
+            for i, directory in enumerate(directories):
+                name = f"dir_{i}"  # Generate a name
+                self.map_directory(name, directory)
+    
+    # ---------- Directory Mapping ----------
+
+    def map_directory(self, name: str, directory: str | Path) -> "FileLoader":
+        path = Path(directory).resolve()
+
+        if not path.is_dir():
+            # Try relative to current directory or base path
+            alt_path = Path.cwd() / directory
+            if alt_path.is_dir():
+                path = alt_path
+            else:
+                # Create directory if it doesn't exist?
+                # path.mkdir(parents=True, exist_ok=True)
+                raise AppException(f"Directory not found: {directory}")
+
+        self._mapped_directories[name] = path
+        return self
+
+
+    def __str__(self) -> str :
+        return f"FileLoader(mapped_directories={self._mapped_directories})"
+        
+        
+
+    def get_directory(self, name: str) -> Optional[Path]:
+        return self._mapped_directories.get(name)
+
+    def get_directories(self) -> Dict[str, Path]:
+        return dict(self._mapped_directories)
+
+    # ---------- File Resolution ----------
+
+    def find_file(
+        self,
+        name: str,
+        directory: Optional[str] = None,
+        extension: Optional[str] = None
+    ) -> Optional[Path]:
+
+        path = Path(name)
+
+        # 1. Absolute path
+        if path.is_absolute() and path.is_file():
+            return path
+
+        normalized = Path(str(name).strip("/"))
+        ext = extension or self._default_extension
+
+        if ext and normalized.suffix == "":
+            normalized = normalized.with_suffix(f".{ext.lstrip('.')}")
+
+        parts = normalized.parts
+
+        # 2. Subdirectory-aware search
+        if len(parts) > 1:
+            subdir, remainder = parts[0], Path(*parts[1:])
+
+            if directory and directory == subdir:
+                base = self._mapped_directories.get(directory)
+                if base:
+                    candidate = base / remainder
+                    if candidate.is_file():
+                        return candidate
+
+            elif directory is None:
+                for base in self._mapped_directories.values():
+                    candidate = base / normalized
+                    if candidate.is_file():
+                        return candidate
+
+        # 3. Flat search
+        bases: List[Path] = []
+
+        if directory:
+            base = self._mapped_directories.get(directory)
+            if base:
+                bases.append(base)
+        else:
+            bases.extend(self._mapped_directories.values())
+
+        for base in bases:
+            candidate = base / normalized
+            if candidate.is_file():
+                return candidate
+
+        return None
+
+    # ---------- Directory Scanning ----------
+
+    def find_files_by_extension(
+        self,
+        extensions: List[str],
+        directory: Optional[str] = None
+    ) -> List[Path]:
+
+        bases: List[Path] = []
+
+        if directory:
+            base = self._mapped_directories.get(directory, Path(directory))
+            if base.is_dir():
+                bases.append(base)
+        else:
+            bases.extend(self._mapped_directories.values())
+
+        found: List[Path] = []
+
+        for base in bases:
+            for path in base.rglob("*"):
+                if path.is_file() and path.suffix.lstrip(".") in extensions:
+                    found.append(path)
+
+        return list(dict.fromkeys(found))  # preserve order, remove duplicates
+
+    # ---------- File Loading ----------
+
+    def load_file(self, path: str, use_cache: bool = True) -> str:
+        if use_cache and path in self._file_cache:
+            return self._file_cache[path]
+
+        resolved = Path(path)
+
+        if not resolved.is_file():
+            found = self.find_file(path)
+            if not found:
+                raise AppException(f"File not found: {path}")
+            resolved = found
+
+        try:
+            content = resolved.read_text()
+        except Exception as e:
+            raise AppException(f"Failed to read file: {resolved}") from e
+
+        if use_cache:
+            self._file_cache[str(resolved)] = content
+            self._file_cache[path] = content
+
+        return content
+
+    # ---------- PHP-style Include / Require ----------
+
+    def require_file(self, path: str):
+        resolved = Path(path)
+
+        if not resolved.is_file():
+            found = self.find_file(path, extension="php")
+            if not found:
+                raise AppException(f"File not found: {path}")
+            resolved = found
+
+        # Python equivalent: execute file
+        namespace = {}
+        exec(resolved.read_text(), namespace)
+        return namespace
+
+    def include_file(self, path: str):
+        return self.require_file(path)
+
+    # ---------- JSON ----------
+
+    def parse_json_file(self, path: str) -> dict:
+        resolved = Path(path)
+
+        if not resolved.is_file():
+            raise AppException(f"File not found: {path}")
+
+        try:
+            return json.loads(resolved.read_text())
+        except json.JSONDecodeError as e:
+            raise AppException(f"Failed to parse JSON file: {path}") from e
+
+    # ---------- Write ----------
+
+    def write_file(self, path: str, content: str) -> bool:
+        resolved = Path(path)
+        resolved.parent.mkdir(parents=True, exist_ok=True)
+
+        try:
+            resolved.write_text(content)
+            self._file_cache[str(resolved)] = content
+            return True
+        except Exception:
+            return False
+
+    # ---------- HTML Reader ----------
+
+    def read_file(self, base_name: str) -> str:
+        path = self.find_file(base_name, extension=self._default_html_extension)
+        if not path:
+            raise AppException(f"File not found: {base_name}")
+        return path.read_text()
+
+    # ---------- Configuration ----------
+
+    def set_default_extension(self, extension: str) -> "FileLoader":
+        self._default_extension = extension.lstrip(".")
+        return self
+
+    def get_default_extension(self) -> str:
+        return self._default_extension
+
+    def clear_cache(self) -> "FileLoader":
+        self._file_cache.clear()
+        return self
+
+    # ---------- Duplicate Handling ----------
+
+    def handle_duplicates(
+        self,
+        files: List[Path],
+        strategy: str = "first"
+    ) -> List[Path]:
+
+        grouped: Dict[str, List[Path]] = {}
+
+        for file in files:
+            grouped.setdefault(file.name, []).append(file)
+
+        result: List[Path] = []
+
+        for paths in grouped.values():
+            if len(paths) == 1:
+                result.append(paths[0])
+            elif strategy == "first":
+                result.append(paths[0])
+            elif strategy == "last":
+                result.append(paths[-1])
+            elif strategy == "all":
+                result.extend(paths)
+
+        return result

@@ -1,0 +1,50 @@
+application:
+  name: "My DI / MVC Application"
+  version: "0.3.2"
+  debug: true
+  base_uri: /cgi-bin
+  base_path: /usr/lib/cgi-bin
+  services_module: app.services.BaseServices
+  routes: "/app/routes/routes.yaml"
+
+
+directories:
+  views: "/app/views"
+  public: "/public"
+  logs: "/app/logs"
+  cache: "/app/cache"
+  models: "/app/models"
+  controllers: "/app/controllers"
+  config: "/app/config"
+  routes: "/app/routes"
+  templates: "/app/templates"
+  services: "/app/services"
+  utils: "/app/utils"
+
+services:
+  response:
+    class: "base.http.Response.Response"
+    type: "factory"
+    
+  request:
+    class: "base.http.Request.Request"
+    type: "factory"
+
+  
+  fileLoader:
+    class: "base.fs.files.FileLoader"
+    type: "singleton"
+    params:
+      directories: "@config.directories"  # Reference to config above
+  
+  ViewInit:
+    class: "app.controllers.middleware.ViewInit"
+    type: "singleton"
+
+
+  router:
+    class: "base.routing.Router.Router"
+    type: "singleton"
+    params:
+      request: "@service.request"  # Reference to request service
+      routes_path: "@config.application.routes"  # Reference to routes directory

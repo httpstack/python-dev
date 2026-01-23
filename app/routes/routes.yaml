@@ -1,0 +1,27 @@
+routes:
+  # Public routes
+  - uri: "/home"
+    method: "GET"
+    handler: ['Home', 'index']
+    middleware: ["init-view"]
+
+  - uri: "/"
+    method: "GET"
+    handler: ['Home', 'index']
+    middleware: ["ViewInit"]
+  
+  - uri: "/about"
+    method: "GET"
+    handler: "AboutController@index"
+    middleware: ["init-view"]
+  
+  - uri: "/contact"
+    method: "GET"
+    handler: "ContactController@index"
+    middleware: ["init-view"]
+  
+  # Users route with parameter
+  - uri: "/users/:userID"
+    method: "GET"
+    handler: "UsersController@show"
+    middleware: ["ViewInit"]
