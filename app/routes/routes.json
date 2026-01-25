@@ -15,7 +15,7 @@
     {
       "uri": "/about",
       "method": "GET",
-      "handler": "AboutController@index",
+      "handler": "About@index",
       "middleware": ["ViewInit"]
     },
     {

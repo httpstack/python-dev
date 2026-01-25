@@ -3,6 +3,17 @@ import json
 import os
 from pathlib import Path
 from typing import Dict, List, Optional, Union
+import configparser
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+try:
+    import toml
+except ImportError:
+    toml = None
 
 """
 File and Directory Management Module
@@ -235,6 +246,103 @@ class FileLoader:
         return path.read_text()
 
     # ---------- Configuration ----------
+
+    @staticmethod
+    def parse_config_file(file_path: Union[str, Path]) -> dict:
+        """
+        Parse a config file in any supported format.
+        Supports: YAML, JSON, INI, CONF, TOML, and others.
+        
+        Args:
+            file_path: Path to config file or directory containing config files
+            
+        Returns:
+            Dictionary with parsed config. If directory is provided, returns
+            {filename_without_ext: parsed_content, ...}
+        """
+        path = Path(file_path)
+        
+        if path.is_dir():
+            # Process directory: return dict with filename keys
+            result = {}
+            for file in path.iterdir():
+                if file.is_file():
+                    try:
+                        parsed = FileLoader.parse_config_file(file)
+                        key = file.stem  # filename without extension
+                        result[key] = parsed
+                    except Exception:
+                        # Skip files that fail to parse
+                        continue
+            return result
+        
+        if not path.is_file():
+            raise AppException(f"Config file not found: {file_path}")
+        
+        content = path.read_text()
+        suffix = path.suffix.lower()
+        
+        # JSON
+        if suffix == '.json':
+            try:
+                return json.loads(content) or {}
+            except json.JSONDecodeError as e:
+                raise AppException(f"Failed to parse JSON config: {file_path}") from e
+        
+        # YAML
+        if suffix in ['.yaml', '.yml']:
+            if yaml is None:
+                raise AppException(f"YAML support requires 'pyyaml' package. Install: pip install pyyaml")
+            try:
+                return yaml.safe_load(content) or {}
+            except yaml.YAMLError as e:
+                raise AppException(f"Failed to parse YAML config: {file_path}") from e
+        
+        # INI / CONF
+        if suffix in ['.ini', '.conf', '.cfg', '.config']:
+            try:
+                config = configparser.ConfigParser()
+                config.read_string(content)
+                # Convert to nested dict
+                result = {}
+                for section in config.sections():
+                    result[section] = dict(config.items(section))
+                return result if result else {}
+            except configparser.Error as e:
+                raise AppException(f"Failed to parse INI/CONF config: {file_path}") from e
+        
+        # TOML
+        if suffix == '.toml':
+            if toml is None:
+                raise AppException(f"TOML support requires 'toml' package. Install: pip install toml")
+            try:
+                return toml.loads(content) or {}
+            except toml.TomlDecodeError as e:
+                raise AppException(f"Failed to parse TOML config: {file_path}") from e
+        
+        # Try YAML by default for unknown extensions
+        if yaml is not None:
+            try:
+                return yaml.safe_load(content) or {}
+            except:
+                pass
+        
+        # Try JSON as fallback
+        try:
+            return json.loads(content) or {}
+        except:
+            pass
+        
+        # If all fails, try INI
+        try:
+            config = configparser.ConfigParser()
+            config.read_string(content)
+            result = {}
+            for section in config.sections():
+                result[section] = dict(config.items(section))
+            return result if result else {}
+        except:
+            raise AppException(f"Unable to parse config file: {file_path}. Supported formats: JSON, YAML, INI, TOML")
 
     def set_default_extension(self, extension: str) -> "FileLoader":
         self._default_extension = extension.lstrip(".")

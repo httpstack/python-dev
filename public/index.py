@@ -2,16 +2,26 @@
 import os
 import sys
 import json
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+#Workflow 1 add the parent folder tp thee $path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from app.controllers.routes.Home import Home
+from app.controllers.routes import About
 from base.http import *
 from app.App import App
 from base.fs.files import FileLoader
+
+#Workflow 2 imprt the confg file for the app
 from app.config import APP_CONFIG_PATH
 
-
+from app.controllers.middleware.ViewInit import ViewInit
+#Workflow 3 compose app instance
 app = App(APP_CONFIG_PATH)
+app.container.singleton(Home, Home)
+app.container.singleton(About, About)
+app.container.singleton(ViewInit, ViewInit)
 
+"""
 # Get database
 db = app.make('database')
 
@@ -61,11 +71,10 @@ print(f"User with ID 3 exists: {exists}\n")
 
 
 #print(router.routes)
-c = app.get_container()
+app.use
+
+"""
 
 #res.set_body("hello")
 app.run()
-response = c.make("response")
-db = c.make("database")
 
-response.send()

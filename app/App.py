@@ -1,23 +1,29 @@
 #!/usr/bin/python3
+from email.mime import base
 import yaml
 from pathlib import Path
 from typing import Any, Callable, List, Optional, Dict
+from app.utils.helpers import app
 from base.di.Container import Container
 from base.logging.Logger import Logger
 from base.routing.Route import Route
 from base.routing.Router import Router
 from base.http.Request import Request
+from base.fs.files import FileLoader
 
-from app.controllers.routes.Home import Home
+
+from app.controllers.middleware.ViewInit import ViewInit
 
 class App:
-    def __init__(self, yaml_path: str = ""):
+    def __init__(self, config_path: str = ""):
         self.log = Logger(level="INFO", file="/usr/lib/cgi-bin/app/logs/app.log")
-        self.settings = self._parse_config(yaml_path)
-        
+        self.settings = self._parse_config(config_path)
+        self.log.log(self.settings.__str__(), "INFO")
         self.container = Container()
+        from base.db.services import make_database, make_active_record
         self.container.singleton("database", make_database)
         self.container.factory("active_record", make_active_record)
+
         self.middleware_handlers = {}
         self.global_middleware = []
         self._register_services()
@@ -32,23 +38,18 @@ class App:
         return self.container.make(service_name, **kwargs)
 
     def _parse_config(self, path: str) -> dict:
-        """Parse YAML configuration file"""
+        """Parse configuration file (supports YAML, JSON, INI, CONF, TOML)"""
         if not path:
             return {}
         
-        file = Path(path)
-        if not file.exists():
-            return {}
-        
         try:
-            content = file.read_text()
-            return yaml.safe_load(content) or {}
+            return FileLoader.parse_config_file(path)
         except Exception:
             return {}
     
     def _register_services(self):
         """Register all services from YAML into Container"""
-        log = Logger(level="INFO", file="/usr/lib/cgi-bin/app/logs/app.log")
+        log = Logger(level="INFO", file="/usr/lib/cgi-bin/app/logs/app.json")
         
         # Register the App, the config and the container itself
         self.container.singleton(App, self)
@@ -167,25 +168,6 @@ class App:
 # Add to App._register_services() method:
 
 # Register Database
-def make_database(container, **params):
-    host = params.get('host', 'localhost')
-    user = params.get('user', 'pycgi')
-    password = params.get('password', 'bf6912')
-    database = params.get('database', 'httpstack')
-    port = params.get('port', 3306)
+
+
     
-    from base.db.Database import Database
-    return Database(host=host, user=user, password=password, database=database, port=port)
-
-
-
-# Create factory for ActiveRecord tables
-def make_active_record(container, **params):
-    table_name = params.get('table', '')
-    primary_key = params.get('primary_key', 'id')
-    db = container.make('database')
-    
-    from base.db.ActiveRecord import ActiveRecord
-    return ActiveRecord(db, table_name, primary_key)
-
-    self.container.factory("active_record", make_active_record)

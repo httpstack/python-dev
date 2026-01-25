@@ -60,7 +60,13 @@ class Container:
         """
         key = self._normalize_key(abstract)
         self._bindings[key] = concrete
-        self._instances[key] = None
+        # If concrete is an instance object (not a string, class, or factory function), store it directly
+        # Check if it's an instance by seeing if it's a class or string - if neither, it's likely an instance
+        is_instance = not isinstance(concrete, str) and not inspect.isclass(concrete) and not (callable(concrete) and (inspect.isfunction(concrete) or inspect.ismethod(concrete) or inspect.isbuiltin(concrete)))
+        if is_instance:
+            self._instances[key] = concrete
+        else:
+            self._instances[key] = None
         self._is_singleton[key] = True
         if params:
             self._binding_params[key] = params

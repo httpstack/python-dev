@@ -5,8 +5,8 @@ class ViewInit:
         """Dependencies injected from container"""
         pass
     
-    def handle(self, request, c:Container, next):
-        print("ViewInit Middleware Executed")   
+    def handle(self, c:Container, request, next):
+        #print("ViewInit Middleware Executed")   
         """
         Start the response here in the ViewInit, 
         add the base layout to the body and re-register THAT 
@@ -15,9 +15,9 @@ class ViewInit:
         for  view insert
         """
         res = c.make("response")
-        res.set_header("Base Layout", "Loaded")
-        res.set_body("The base layout {{hbExpression}}")
-        c.singleton(Response, res)
+        res.set_header("Base-Layout", "Loaded")
+        res.set_body("The base layout")
+        c.singleton("response", res)
         # Do your middleware logic
                                                                                                                                                                                                                               
         
